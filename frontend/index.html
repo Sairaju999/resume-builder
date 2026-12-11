@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ResumeForge — AI Resume Builder &amp; JD Tailor</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar no-print">
+    <div class="brand">
+      <div class="brand-mark">RF</div>
+      <div>
+        <h1>ResumeForge</h1>
+        <p>Create a tailored resume from a job description, or update your existing resume to match it.</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button id="loadSampleBtn" class="btn btn-ghost" type="button">Load Sample</button>
+      <button id="settingsToggleBtn" class="btn btn-outline" type="button">
+        <span id="providerStatusDot" class="dot"></span>
+        <span id="providerStatusLabel">Engine: Auto</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="modal hidden no-print" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="settingsTitle">AI Provider &amp; Engine Settings</h2>
+        <button id="closeSettingsBtn" class="icon-btn" type="button" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted">
+          Works out of the box with the built-in ATS Tailoring Engine. Optionally connect Gemini, OpenAI, or Anthropic for deeper LLM rewriting (key stays in browser memory for this session only).
+        </p>
+        <label class="field">
+          <span>Provider</span>
+          <select id="providerSelect">
+            <option value="auto">Auto (use .env key if set, else Offline ATS Engine)</option>
+            <option value="gemini">Google Gemini</option>
+            <option value="openai">OpenAI</option>
+            <option value="anthropic">Anthropic Claude</option>
+            <option value="offline">Built-in Offline ATS Engine</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Model Name (optional)</span>
+          <input id="modelNameInput" type="text" placeholder="e.g. gemini-2.5-flash, gpt-4o-mini, claude-3-5-sonnet-latest" />
+        </label>
+        <label class="field">
+          <span>API Key (optional override)</span>
+          <input id="apiKeyInput" type="password" placeholder="Paste API key (never saved to disk)" autocomplete="off" />
+        </label>
+        <div id="envStatusBox" class="env-status"></div>
+      </div>
+      <div class="modal-footer">
+        <button id="saveSettingsBtn" class="btn btn-primary" type="button">Apply Settings</button>
+      </div>
+    </div>
+  </div>
+
+  <main class="workspace">
+    <!-- Left Input Panel -->
+    <section class="panel input-panel no-print">
+      <div class="mode-tabs" role="tablist">
+        <button id="tabUpdate" class="mode-tab active" type="button" data-mode="update">
+          Update Existing Resume
+        </button>
+        <button id="tabCreate" class="mode-tab" type="button" data-mode="create">
+          Create From Job Description
+        </button>
+      </div>
+
+      <!-- Existing Resume Input (Update mode) -->
+      <div id="updateSection" class="mode-section">
+        <div class="section-head">
+          <label for="resumeText">Your Current Resume</label>
+          <button id="clearResumeBtn" class="link-btn" type="button">Clear</button>
+        </div>
+
+        <div id="dropZone" class="dropzone" tabindex="0">
+          <input id="fileInput" type="file" accept=".pdf,.docx,.txt,.md" hidden />
+          <div class="dropzone-content">
+            <strong>Upload PDF, DOCX, TXT, or MD</strong>
+            <span>Drag &amp; drop a file here, or <button id="browseFileBtn" class="link-btn" type="button">browse</button></span>
+            <span id="uploadStatus" class="upload-status"></span>
+          </div>
+        </div>
+
+        <textarea
+          id="resumeText"
+          rows="9"
+          placeholder="...or paste your existing resume text here. We will preserve your true roles/dates and tailor your summary, skills, and bullet points to the job description."
+        ></textarea>
+      </div>
+
+      <!-- Candidate Profile Input (Create mode) -->
+      <div id="createSection" class="mode-section hidden">
+        <div class="section-head">
+          <span>Candidate Details <small class="muted">(optional — leave blank to generate a customizable draft)</small></span>
+        </div>
+        <div class="grid-2">
+          <label class="field">
+            <span>Full Name</span>
+            <input id="candName" type="text" placeholder="Jordan Taylor" />
+          </label>
+          <label class="field">
+            <span>Email</span>
+            <input id="candEmail" type="email" placeholder="jordan@example.com" />
+          </label>
+          <label class="field">
+            <span>Location</span>
+            <input id="candLocation" type="text" placeholder="Seattle, WA / Remote" />
+          </label>
+          <label class="field">
+            <span>Years of Experience</span>
+            <input id="candYears" type="text" placeholder="e.g. 4+ years" />
+          </label>
+        </div>
+        <label class="field">
+          <span>Your Skills (comma-separated)</span>
+          <input id="candSkills" type="text" placeholder="Python, FastAPI, PostgreSQL, Docker, AWS" />
+        </label>
+        <label class="field">
+          <span>Background / Experience Notes</span>
+          <textarea
+            id="candNotes"
+            rows="4"
+            placeholder="Paste rough bullet points, projects, or work history notes to weave into the generated resume..."
+          ></textarea>
+        </label>
+        <label class="field">
+          <span>Education</span>
+          <input id="candEducation" type="text" placeholder="B.S. in Computer Science, University of Washington" />
+        </label>
+      </div>
+
+      <!-- Job Description Input (Shared) -->
+      <div class="jd-block">
+        <div class="section-head">
+          <label for="jobDescription">Target Job Description <span class="required">*</span></label>
+          <span id="jdCharCount" class="muted">0 chars</span>
+        </div>
+        <textarea
+          id="jobDescription"
+          rows="9"
+          placeholder="Paste the full job description here (title, responsibilities, required skills, preferred qualifications)..."
+        ></textarea>
+      </div>
+
+      <div class="controls-row">
+        <label class="field">
+          <span>Writing Tone</span>
+          <select id="toneSelect">
+            <option value="impact">Impact &amp; Metrics</option>
+            <option value="technical">Deep Technical</option>
+            <option value="executive">Executive / Leadership</option>
+            <option value="concise">Concise &amp; Direct</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Resume Template</span>
+          <select id="templateSelect">
+            <option value="modern">Modern Accent</option>
+            <option value="classic">Classic Serif</option>
+            <option value="minimal">Minimalist Clean</option>
+          </select>
+        </label>
+      </div>
+
+      <div id="errorBanner" class="error-banner hidden"></div>
+
+      <button id="generateBtn" class="btn btn-primary btn-lg" type="button">
+        Tailor Resume to Job Description
+      </button>
+    </section>
+
+    <!-- Right Output Panel -->
+    <section class="panel output-panel">
+      <div id="emptyState" class="empty-state no-print">
+        <div class="empty-icon">&#128196;</div>
+        <h2>Your tailored resume will appear here</h2>
+        <p>
+          Paste a job description on the left. Add your existing resume to update &amp; optimize it, or switch to
+          <strong>Create From Job Description</strong> to generate one from scratch.
+        </p>
+      </div>
+
+      <div id="resultContainer" class="result-container hidden">
+        <!-- ATS Score & Insights Bar -->
+        <div class="ats-card no-print">
+          <div class="ats-top">
+            <div class="score-block">
+              <div class="score-ring" id="scoreRing">
+                <span id="atsScoreValue">0%</span>
+              </div>
+              <div>
+                <div class="score-title">ATS Match Score <span id="scoreDeltaBadge" class="delta-badge hidden"></span></div>
+                <div id="targetRoleLabel" class="muted">Target Role</div>
+                <div id="providerUsedLabel" class="provider-pill"></div>
+              </div>
+            </div>
+            <div class="export-actions">
+              <button id="exportPdfBtn" class="btn btn-primary" type="button">Download PDF</button>
+              <button id="exportDocxBtn" class="btn btn-outline" type="button">DOCX</button>
+              <button id="exportMdBtn" class="btn btn-outline" type="button">Markdown</button>
+              <button id="printBtn" class="btn btn-ghost" type="button">Print</button>
+            </div>
+          </div>
+
+          <div class="keywords-grid">
+            <div>
+              <h4>Matched Keywords</h4>
+              <div id="matchedChips" class="chips"></div>
+            </div>
+            <div>
+              <h4>Missing / Gap Keywords</h4>
+              <div id="missingChips" class="chips"></div>
+            </div>
+          </div>
+
+          <details id="changesDetails" class="changes-details" open>
+            <summary>Changes Made &amp; Recommendations</summary>
+            <div class="changes-columns">
+              <div>
+                <h5>Tailoring Summary</h5>
+                <ul id="changesList"></ul>
+              </div>
+              <div>
+                <h5>ATS Recommendations</h5>
+                <ul id="recommendationsList"></ul>
+              </div>
+            </div>
+          </details>
+        </div>
+
+        <!-- View Switcher + Quick Edit Bar -->
+        <div class="preview-toolbar no-print">
+          <div class="view-tabs">
+            <button id="viewVisualBtn" class="view-tab active" type="button">Resume Preview &amp; Edit</button>
+            <button id="viewMarkdownBtn" class="view-tab" type="button">Markdown</button>
+          </div>
+          <div class="preview-actions">
+            <button id="rescoreBtn" class="btn btn-ghost btn-sm" type="button">Re-score Edits</button>
+            <button id="copyMdBtn" class="btn btn-ghost btn-sm" type="button">Copy Markdown</button>
+          </div>
+        </div>
+
+        <!-- Visual Resume Sheet -->
+        <div id="visualPreviewWrap" class="sheet-wrapper">
+          <div id="resumeSheet" class="resume-sheet template-modern" contenteditable="true" spellcheck="true"></div>
+          <p class="edit-hint no-print">Tip: Click anywhere on the resume preview above to fine-tune wording before exporting to PDF or DOCX.</p>
+        </div>
+
+        <!-- Markdown View -->
+        <div id="markdownWrap" class="markdown-wrapper hidden no-print">
+          <textarea id="markdownOutput" rows="26" readonly></textarea>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
