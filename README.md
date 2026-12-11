@@ -1,5 +1,7 @@
 # ResumeForge — AI Resume Builder & Job Description Tailor
 
+**Live Demo:** https://resume-builder-mauve-two.vercel.app
+
 A full-stack web application that:
 1. **Creates a tailored resume** from a job description (with optional candidate profile notes).
 2. **Updates an existing resume** (pasted text or uploaded `.pdf`, `.docx`, `.txt`, `.md`) to match a target job description—prioritizing relevant skills, aligning the summary, strengthening bullet points, and calculating before/after ATS match scores.
